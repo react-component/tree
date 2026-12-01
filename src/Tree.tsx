@@ -1103,7 +1103,7 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
       if (visibleSelectedKey !== undefined) {
         this.onActiveChange(visibleSelectedKey);
       } else {
-        this.onActiveChange(flattenNodes?.[0]?.key || null);
+        this.onActiveChange(flattenNodes?.[0]?.key ?? null);
       }
     }
 
@@ -1290,12 +1290,12 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
         break;
       }
       case 'Home': {
-        this.onActiveChange(flattenNodes?.[0]?.key);
+        this.onActiveChange(flattenNodes?.[0]?.key ?? null);
         event.preventDefault();
         break;
       }
       case 'End': {
-        this.onActiveChange(flattenNodes?.[flattenNodes.length - 1]?.key);
+        this.onActiveChange(flattenNodes?.[flattenNodes.length - 1]?.key ?? null);
         event.preventDefault();
         break;
       }
