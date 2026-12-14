@@ -304,6 +304,21 @@ describe('Tree Accessibility', () => {
       const activeId = tree.getAttribute('aria-activedescendant');
       expect(document.getElementById(activeId)).toHaveAttribute('role', 'treeitem');
     });
+
+    it('should active first node when key is 0 without selection', () => {
+      const onActiveChange = jest.fn();
+      const { getByRole } = render(
+        <Tree onActiveChange={onActiveChange} treeData={[{ key: 0 }, { key: 1 }]} />,
+      );
+
+      const tree = getByRole('tree');
+      expect(tree).not.toHaveAttribute('aria-activedescendant');
+
+      fireEvent.focus(tree);
+      expect(onActiveChange).toHaveBeenCalledWith(0);
+      const activeId = tree.getAttribute('aria-activedescendant');
+      expect(document.getElementById(activeId)).toHaveAttribute('role', 'treeitem');
+    });
   });
 
   it('disabled should prevent keyboard', () => {
@@ -376,6 +391,18 @@ describe('Tree Accessibility', () => {
     activeId = tree.getAttribute('aria-activedescendant');
     expect(document.getElementById(activeId)).toHaveAttribute('role', 'treeitem');
     expect(onActiveChange).toHaveBeenCalledWith('parent');
+  });
+
+  it('Home/End on empty tree should not set activeKey to undefined', () => {
+    const onActiveChange = jest.fn();
+    const { getByRole } = render(<Tree onActiveChange={onActiveChange} treeData={[]} />);
+
+    const tree = getByRole('tree');
+    fireEvent.focus(tree);
+    fireEvent.keyDown(tree, { key: 'Home' });
+    fireEvent.keyDown(tree, { key: 'End' });
+
+    expect(onActiveChange).not.toHaveBeenCalled();
   });
 
   describe('disabled node aria attributes', () => {
