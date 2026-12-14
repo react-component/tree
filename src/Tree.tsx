@@ -269,6 +269,8 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
 
   loadingRetryTimes: Record<SafeKey, number> = {};
 
+  private pendingLoads = new Set<Key>();
+
   state: TreeState<TreeDataType> = {
     keyEntities: {},
 
@@ -981,76 +983,49 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
 
   onNodeLoad = (treeNode: EventDataNode<TreeDataType>) => {
     const { key } = treeNode;
-    const { keyEntities } = this.state;
-
-    // Skip if has children already
+    const { keyEntities, loadedKeys } = this.state;
+    const { loadData, onLoad } = this.props;
     const entity = getEntity(keyEntities, key);
-    if (entity?.children?.length) {
+    if (
+      !loadData ||
+      entity?.children?.length ||
+      loadedKeys.includes(key) ||
+      this.pendingLoads.has(key)
+    ) {
       return;
     }
 
+    // Reserve the key before React commits loadingKeys. State updaters may be replayed.
+    this.pendingLoads.add(key);
+    this.setState(({ loadingKeys }) => ({ loadingKeys: arrAdd(loadingKeys, key) }));
+
     const loadPromise = new Promise<void>((resolve, reject) => {
-      // We need to get the latest state of loading/loaded keys
-      this.setState(({ loadedKeys = [], loadingKeys = [] }) => {
-        const { loadData, onLoad } = this.props;
+      loadData(treeNode)
+        .then(() => {
+          const newLoadedKeys = arrAdd(this.state.loadedKeys, key);
 
-        if (!loadData || loadedKeys.includes(key) || loadingKeys.includes(key)) {
-          return null;
-        }
-
-        // Process load data
-        const promise = loadData(treeNode);
-        promise
-          .then(() => {
-            const { loadedKeys: currentLoadedKeys } = this.state;
-            const newLoadedKeys = arrAdd(currentLoadedKeys, key);
-
-            // onLoad should trigger before internal setState to avoid `loadData` trigger twice.
-            // https://github.com/ant-design/ant-design/issues/12464
-            onLoad?.(newLoadedKeys, {
-              event: 'load',
-              node: treeNode,
-            });
-
-            this.setUncontrolledState({
-              loadedKeys: newLoadedKeys,
-            });
-            this.setState(prevState => ({
-              loadingKeys: arrDel(prevState.loadingKeys, key),
-            }));
-
-            resolve();
-          })
-          .catch(e => {
-            this.setState(prevState => ({
-              loadingKeys: arrDel(prevState.loadingKeys, key),
-            }));
-
-            // If exceed max retry times, we give up retry
-            this.loadingRetryTimes[key as SafeKey] =
-              (this.loadingRetryTimes[key as SafeKey] || 0) + 1;
-            if (this.loadingRetryTimes[key as SafeKey] >= MAX_RETRY_TIMES) {
-              const { loadedKeys: currentLoadedKeys } = this.state;
-
-              warning(false, 'Retry for `loadData` many times but still failed. No more retry.');
-
-              this.setUncontrolledState({
-                loadedKeys: arrAdd(currentLoadedKeys, key),
-              });
-              resolve();
-            }
-
-            reject(e);
-          });
-
-        return {
-          loadingKeys: arrAdd(loadingKeys, key),
-        };
-      });
+          // onLoad should trigger before internal setState to avoid calling loadData twice.
+          // https://github.com/ant-design/ant-design/issues/12464
+          onLoad?.(newLoadedKeys, { event: 'load', node: treeNode });
+          this.setUncontrolledState({ loadedKeys: newLoadedKeys });
+          resolve();
+        })
+        .catch(reject);
+    }).catch(error => {
+      // Count synchronous throws and rejected promises against the same retry limit.
+      this.loadingRetryTimes[key as SafeKey] = (this.loadingRetryTimes[key as SafeKey] || 0) + 1;
+      if (this.loadingRetryTimes[key as SafeKey] < MAX_RETRY_TIMES) {
+        throw error;
+      }
+      warning(false, 'Retry for `loadData` many times but still failed. No more retry.');
+      this.setUncontrolledState({ loadedKeys: arrAdd(this.state.loadedKeys, key) });
     });
 
-    // Not care warning if we ignore this
-    loadPromise.catch(() => {});
+    const finishLoad = () => {
+      this.pendingLoads.delete(key);
+      this.setState(({ loadingKeys }) => ({ loadingKeys: arrDel(loadingKeys, key) }));
+    };
+    loadPromise.then(finishLoad, finishLoad);
 
     return loadPromise;
   };

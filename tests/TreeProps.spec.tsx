@@ -436,6 +436,50 @@ describe('Tree Props', () => {
   describe('loadData', () => {
     const errorSpy = spyError();
 
+    it('loads a pending node once when loadData updates the parent', async () => {
+      let finish: () => void;
+      const pending = new Promise<void>(resolve => {
+        finish = resolve;
+      });
+      const onLoad = jest.fn();
+      const treeData = [
+        { key: 0, title: 'Parent', isLeaf: false, selectable: false },
+        { key: 1, title: 'Leaf', isLeaf: true },
+      ];
+
+      function Demo() {
+        const [calls, setCalls] = React.useState(0);
+        const loadData = React.useCallback(() => {
+          setCalls(count => count + 1);
+          return pending;
+        }, []);
+
+        return (
+          <>
+            <span>Calls: {calls}</span>
+            <Tree treeData={treeData} expandAction="click" loadData={loadData} onLoad={onLoad} />
+          </>
+        );
+      }
+
+      const { getByText } = render(
+        <React.StrictMode>
+          <Demo />
+        </React.StrictMode>,
+      );
+
+      fireEvent.click(getByText('Parent'));
+      expect(getByText('Calls: 1')).toBeInTheDocument();
+      expect(onLoad).not.toHaveBeenCalled();
+
+      await act(async () => {
+        finish();
+        await pending;
+      });
+      expect(onLoad).toHaveBeenCalledTimes(1);
+      expect(onLoad).toHaveBeenCalledWith([0], expect.objectContaining({ event: 'load' }));
+    });
+
     it('basic', async () => {
       let called = 0;
 
@@ -625,6 +669,31 @@ describe('Tree Props', () => {
           done();
         }, 500);
       }, 500);
+    });
+
+    it('counts synchronous throws and rejected promises towards the same retry limit', async () => {
+      const error = new Error('Load failed');
+      let attempts = 0;
+      const loadData = () => {
+        attempts += 1;
+        if (attempts % 2 === 1) {
+          throw error;
+        }
+        return Promise.reject(error);
+      };
+
+      await act(async () => {
+        render(
+          <Tree
+            defaultExpandedKeys={['a']}
+            treeData={[{ key: 'a', isLeaf: false }]}
+            loadData={loadData}
+          />,
+        );
+      });
+
+      resetWarned();
+      expect(attempts).toBe(10);
     });
 
     it('reject load', async () => {
