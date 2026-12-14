@@ -671,6 +671,31 @@ describe('Tree Props', () => {
       }, 500);
     });
 
+    it('counts synchronous throws and rejected promises towards the same retry limit', async () => {
+      const error = new Error('Load failed');
+      let attempts = 0;
+      const loadData = () => {
+        attempts += 1;
+        if (attempts % 2 === 1) {
+          throw error;
+        }
+        return Promise.reject(error);
+      };
+
+      await act(async () => {
+        render(
+          <Tree
+            defaultExpandedKeys={['a']}
+            treeData={[{ key: 'a', isLeaf: false }]}
+            loadData={loadData}
+          />,
+        );
+      });
+
+      resetWarned();
+      expect(attempts).toBe(10);
+    });
+
     it('reject load', async () => {
       const { container } = render(
         <Tree

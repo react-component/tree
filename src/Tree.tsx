@@ -1010,18 +1010,15 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
           this.setUncontrolledState({ loadedKeys: newLoadedKeys });
           resolve();
         })
-        .catch(e => {
-          // If exceed max retry times, we give up retry
-          this.loadingRetryTimes[key as SafeKey] =
-            (this.loadingRetryTimes[key as SafeKey] || 0) + 1;
-          if (this.loadingRetryTimes[key as SafeKey] >= MAX_RETRY_TIMES) {
-            warning(false, 'Retry for `loadData` many times but still failed. No more retry.');
-            this.setUncontrolledState({ loadedKeys: arrAdd(this.state.loadedKeys, key) });
-            resolve();
-          } else {
-            reject(e);
-          }
-        });
+        .catch(reject);
+    }).catch(error => {
+      // Count synchronous throws and rejected promises against the same retry limit.
+      this.loadingRetryTimes[key as SafeKey] = (this.loadingRetryTimes[key as SafeKey] || 0) + 1;
+      if (this.loadingRetryTimes[key as SafeKey] < MAX_RETRY_TIMES) {
+        throw error;
+      }
+      warning(false, 'Retry for `loadData` many times but still failed. No more retry.');
+      this.setUncontrolledState({ loadedKeys: arrAdd(this.state.loadedKeys, key) });
     });
 
     const finishLoad = () => {
