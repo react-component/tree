@@ -1293,7 +1293,7 @@ describe('Tree Basic', () => {
 
     expect(container.firstChild).toMatchSnapshot();
     expect(container.firstChild).toHaveClass('root-tree');
-    expect(container.firstChild).toHaveStyle({ backgroundColor: 'cyan' });
+    expect(container.firstChild).toHaveStyle({ backgroundColor: 'rgb(0, 255, 255)' });
   });
 
   describe('nodeDisabled', () => {
@@ -1466,8 +1466,8 @@ describe('Tree Basic', () => {
     };
     const testStyles = {
       item: { background: 'red' },
-      itemIcon: { color: 'blue' },
-      itemTitle: { color: 'yellow' },
+      itemIcon: { color: 'rgb(0, 0, 255)' },
+      itemTitle: { color: 'rgb(255, 255, 0)' },
       itemSwitcher: { width: '32px' },
     };
     const { container } = render(

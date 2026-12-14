@@ -12,7 +12,7 @@ export function objectMatcher(item: object) {
     }
   });
 
-  return expect.objectContaining(result);
+  return Array.isArray(result) ? result : expect.objectContaining(result);
 }
 
 export function spyConsole() {
