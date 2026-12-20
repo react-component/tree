@@ -60,7 +60,7 @@ export interface CheckInfo<TreeDataType extends BasicDataNode = DataNode> {
   event: 'check';
   node: EventDataNode<TreeDataType>;
   checked: boolean;
-  nativeEvent: MouseEvent;
+  nativeEvent: MouseEvent | KeyboardEvent;
   checkedNodes: TreeDataType[];
   checkedNodesPositions?: { node: TreeDataType; pos: string }[];
   halfCheckedKeys?: Key[];
@@ -904,7 +904,7 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
   };
 
   onNodeCheck = (
-    e: React.MouseEvent<HTMLSpanElement>,
+    e: React.MouseEvent<HTMLSpanElement> | React.KeyboardEvent<HTMLDivElement>,
     treeNode: EventDataNode<TreeDataType>,
     checked: boolean,
   ) => {
@@ -1357,7 +1357,7 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
           } else if (canCheck) {
             if (!checkedKeys.includes(activeKey)) {
               event.preventDefault();
-              this.onNodeCheck({} as React.MouseEvent<HTMLDivElement>, eventNode, true);
+              this.onNodeCheck(event, eventNode, true);
             }
           } else if (canSelect && !eventNode.selected) {
             event.preventDefault();
@@ -1369,11 +1369,7 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
         case ' ': {
           if (canCheck) {
             event.preventDefault();
-            this.onNodeCheck(
-              {} as React.MouseEvent<HTMLDivElement>,
-              eventNode,
-              !checkedKeys.includes(activeKey),
-            );
+            this.onNodeCheck(event, eventNode, !checkedKeys.includes(activeKey));
           } else if (canSelect) {
             event.preventDefault();
             this.onNodeSelect({} as React.MouseEvent<HTMLDivElement>, eventNode);
