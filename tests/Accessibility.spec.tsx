@@ -1,5 +1,5 @@
 /* eslint-disable no-undef, react/no-multi-comp */
-import { fireEvent, render } from '@testing-library/react';
+import { createEvent, fireEvent, render } from '@testing-library/react';
 import React from 'react';
 import Tree, { FieldDataNode } from '../src';
 import { spyConsole } from './util';
@@ -190,6 +190,21 @@ describe('Tree Accessibility', () => {
 
       fireEvent.keyDown(tree, { key: 'ArrowRight' });
       expect(onExpand).toHaveBeenCalledWith(['parent'], expect.anything());
+    });
+
+    it.each(['Enter', ' '])('passes the original %j keydown event to onCheck', key => {
+      const onCheck = jest.fn();
+      const { getByRole } = render(
+        <Tree checkable checkStrictly onCheck={onCheck} treeData={[{ key: 'leaf' }]} />,
+      );
+      const tree = getByRole('tree');
+      fireEvent.focus(tree);
+
+      const event = createEvent.keyDown(tree, { key, ctrlKey: true });
+      fireEvent(tree, event);
+
+      expect(onCheck).toHaveBeenCalledTimes(1);
+      expect(onCheck.mock.calls[0][1].nativeEvent).toBe(event);
     });
 
     it('Enter checks when unchecked and does not uncheck when already checked', () => {
