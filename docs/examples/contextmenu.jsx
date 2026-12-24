@@ -1,21 +1,10 @@
-/* eslint-disable no-console, react/no-find-dom-node */
+/* eslint-disable no-console */
 import React from 'react';
-import ReactDOM from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import Tooltip from '@rc-component/tooltip';
 import './contextmenu.less';
 import '../../assets/index.less';
 import Tree, { TreeNode } from '@rc-component/tree';
-
-function contains(root, n) {
-  let node = n;
-  while (node) {
-    if (node === root) {
-      return true;
-    }
-    node = node.parentNode;
-  }
-  return false;
-}
 
 class Demo extends React.Component {
   state = {
@@ -24,13 +13,14 @@ class Demo extends React.Component {
 
   componentDidMount() {
     this.getContainer();
-    // console.log(ReactDOM.findDOMNode(this), this.cmContainer);
-    console.log(contains(ReactDOM.findDOMNode(this), this.cmContainer));
   }
 
   componentWillUnmount() {
+    if (this.cmRoot) {
+      this.cmRoot.unmount();
+      this.cmRoot = null;
+    }
     if (this.cmContainer) {
-      ReactDOM.unmountComponentAtNode(this.cmContainer);
       document.body.removeChild(this.cmContainer);
       this.cmContainer = null;
     }
@@ -64,12 +54,10 @@ class Demo extends React.Component {
   }
 
   renderCm(info) {
-    if (this.toolTip) {
-      ReactDOM.unmountComponentAtNode(this.cmContainer);
-      this.toolTip = null;
-    }
+    this.cmKey = (this.cmKey || 0) + 1;
     this.toolTip = (
       <Tooltip
+        key={this.cmKey}
         trigger="click"
         placement="bottomRight"
         prefixCls="rc-tree-contextmenu"
@@ -87,7 +75,11 @@ class Demo extends React.Component {
       top: `${info.event.pageY}px`,
     });
 
-    ReactDOM.render(this.toolTip, container);
+    if (!this.cmRoot) {
+      this.cmRoot = createRoot(container);
+    }
+
+    this.cmRoot.render(this.toolTip);
   }
 
   render() {
