@@ -12,7 +12,7 @@ import type {
   NodeMouseEventParams,
   TreeContextProps,
 } from './contextTypes';
-import { TreeContext } from './contextTypes';
+import { TreeContext, UnstableContext } from './contextTypes';
 import DropIndicator from './DropIndicator';
 import type { DropIndicatorProps } from './DropIndicator';
 import type {
@@ -262,6 +262,8 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
   };
 
   static TreeNode = TreeNode;
+
+  static contextType = UnstableContext;
 
   destroyed: boolean = false;
 
@@ -1319,13 +1321,14 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
         eventNode.loaded,
       );
 
+      const { nodeDisabled } = this.context as React.ContextType<typeof UnstableContext>;
+      const isDisabled =
+        eventNode.disabled ||
+        ((event.key === 'Enter' || event.key === ' ') &&
+          nodeDisabled?.(activeItem.data as DataNode));
       const canCheck =
-        checkable &&
-        !eventNode.disabled &&
-        eventNode.checkable !== false &&
-        !eventNode.disableCheckbox;
-      const canSelect =
-        !checkable && selectable && !eventNode.disabled && eventNode.selectable !== false;
+        checkable && !isDisabled && eventNode.checkable !== false && !eventNode.disableCheckbox;
+      const canSelect = !checkable && selectable && !isDisabled && eventNode.selectable !== false;
 
       switch (event.key) {
         // >>> Expand
