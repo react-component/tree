@@ -1387,6 +1387,35 @@ describe('Tree Basic', () => {
       expect(getByRole('treeitem', { name: 'leaf 2' })).toHaveClass('rc-tree-treenode-disabled');
     });
 
+    it.each([false, true])(
+      'respects nodeDisabled on Enter and Space with checkable=%s',
+      checkable => {
+        const onSelect = jest.fn();
+        const onCheck = jest.fn();
+        const { getByRole } = render(
+          <UnstableContext.Provider value={{ nodeDisabled: node => node.key === 'blocked' }}>
+            <Tree
+              checkable={checkable}
+              onSelect={onSelect}
+              onCheck={onCheck}
+              treeData={[{ key: 'blocked' }, { key: 'enabled' }]}
+            />
+          </UnstableContext.Provider>,
+        );
+
+        const tree = getByRole('tree');
+        fireEvent.focus(tree);
+        fireEvent.keyDown(tree, { key: 'Enter' });
+        fireEvent.keyDown(tree, { key: ' ' });
+        expect(onSelect).not.toHaveBeenCalled();
+        expect(onCheck).not.toHaveBeenCalled();
+
+        fireEvent.keyDown(tree, { key: 'ArrowDown' });
+        fireEvent.keyDown(tree, { key: ' ' });
+        expect(checkable ? onCheck : onSelect).toHaveBeenCalledWith(['enabled'], expect.anything());
+      },
+    );
+
     it('correct handle closure', () => {
       let disabled = false;
       const nodeDisabled = () => disabled;
