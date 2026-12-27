@@ -1557,7 +1557,15 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
             onFocus={this.onFocus}
             onMouseDown={this.onMouseDown}
             onBlur={this.onBlur}
-            onKeyDown={this.onKeyDown}
+            onKeyDown={event => {
+              // Title controls handle their own keys. TreeSelect forwards arrows
+              // from its input by calling this.onKeyDown directly.
+              if (event.target === event.currentTarget) {
+                this.onKeyDown(event);
+              } else if (!disabled) {
+                this.props.onKeyDown?.(event);
+              }
+            }}
             onActiveChange={this.onActiveChange}
             onListChangeStart={this.onListChangeStart}
             onListChangeEnd={this.onListChangeEnd}

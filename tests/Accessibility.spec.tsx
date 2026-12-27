@@ -239,6 +239,46 @@ describe('Tree Accessibility', () => {
       expect(container.querySelector('.rc-tree-treenode-active')).toBeFalsy();
     });
 
+    it('leaves keys in title controls to the control and still forwards onKeyDown', () => {
+      const onKeyDown = jest.fn();
+      const onCheck = jest.fn();
+      const onActiveChange = jest.fn();
+      const { getByRole } = render(
+        <Tree
+          checkable
+          treeData={[{ key: 'a', title: <input /> }]}
+          onKeyDown={onKeyDown}
+          onCheck={onCheck}
+          onActiveChange={onActiveChange}
+        />,
+      );
+
+      const input = getByRole('textbox');
+      fireEvent.focus(input);
+      expect(fireEvent.keyDown(input, { key: 'ArrowDown' })).toBe(true);
+      expect(fireEvent.keyDown(input, { key: ' ' })).toBe(true);
+      expect(onActiveChange).not.toHaveBeenCalled();
+      expect(onCheck).not.toHaveBeenCalled();
+      expect(onKeyDown).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not check a controlled active node when committing text in another title', () => {
+      const onCheck = jest.fn();
+      const { getByRole } = render(
+        <Tree
+          checkable
+          activeKey="b"
+          treeData={[{ key: 'a', title: <input /> }, { key: 'b' }]}
+          onCheck={onCheck}
+        />,
+      );
+
+      const input = getByRole('textbox');
+      fireEvent.focus(input);
+      expect(fireEvent.keyDown(input, { key: 'Enter', isComposing: true })).toBe(true);
+      expect(onCheck).not.toHaveBeenCalled();
+    });
+
     it('fieldNames should also work', () => {
       const onActiveChange = jest.fn();
       const onSelect = jest.fn();
