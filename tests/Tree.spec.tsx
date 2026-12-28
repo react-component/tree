@@ -1492,6 +1492,41 @@ describe('Tree Basic', () => {
     expect(switcher).toHaveClass(testClassNames.itemSwitcher);
   });
 
+  it('updates the default icon class name when semantic props change', () => {
+    const treeData = [{ key: '0', title: 'Node' }];
+    const { container, rerender } = render(
+      <Tree treeData={treeData} classNames={{ itemIcon: 'initial-icon' }} />,
+    );
+    const icon = container.querySelector('.rc-tree-iconEle');
+    expect(icon).toHaveClass('initial-icon');
+
+    rerender(<Tree treeData={treeData} classNames={{ itemIcon: 'updated-icon' }} />);
+
+    expect(container.querySelector('.rc-tree-iconEle')).toBe(icon);
+    expect(icon).toHaveClass('updated-icon');
+    expect(icon).not.toHaveClass('initial-icon');
+
+    rerender(<Tree treeData={treeData} />);
+    expect(icon).not.toHaveClass('updated-icon');
+  });
+
+  it('updates the default icon styles when semantic props change', () => {
+    const treeData = [{ key: '0', title: 'Node' }];
+    const { container, rerender } = render(
+      <Tree treeData={treeData} styles={{ itemIcon: { color: 'rgb(0, 0, 255)' } }} />,
+    );
+    const icon = container.querySelector('.rc-tree-iconEle');
+    expect(icon).toHaveStyle({ color: 'rgb(0, 0, 255)' });
+
+    rerender(<Tree treeData={treeData} styles={{ itemIcon: { color: 'rgb(255, 0, 0)' } }} />);
+
+    expect(container.querySelector('.rc-tree-iconEle')).toBe(icon);
+    expect(icon).toHaveStyle({ color: 'rgb(255, 0, 0)' });
+
+    rerender(<Tree treeData={treeData} />);
+    expect((icon as HTMLElement).style.color).toBe('');
+  });
+
   it('should not scroll to top when click node and tree is focused', () => {
     const data = [
       { key: '0', title: '0' },

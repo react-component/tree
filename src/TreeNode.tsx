@@ -302,7 +302,7 @@ const TreeNode: React.FC<Readonly<TreeNodeProps>> = props => {
         style={styles?.itemIcon}
       />
     );
-  }, [context.prefixCls, nodeState, loading]);
+  }, [context.prefixCls, nodeState, loading, treeClassNames?.itemIcon, styles?.itemIcon]);
 
   // =================== Drop Indicator ===================
   const dropIndicatorNode = React.useMemo<React.ReactNode>(() => {
