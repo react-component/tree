@@ -262,6 +262,22 @@ describe('Tree Accessibility', () => {
       expect(onKeyDown).toHaveBeenCalledTimes(2);
     });
 
+    it('handles arrow keys forwarded from a search input like TreeSelect', () => {
+      const ref = React.createRef<Tree>();
+      const onActiveChange = jest.fn();
+      const { getByRole } = render(
+        <>
+          <div onKeyDown={event => ref.current.onKeyDown(event)}>
+            <input />
+          </div>
+          <Tree ref={ref} treeData={[{ key: 'a' }]} onActiveChange={onActiveChange} />
+        </>,
+      );
+
+      expect(fireEvent.keyDown(getByRole('textbox'), { key: 'ArrowDown' })).toBe(false);
+      expect(onActiveChange).toHaveBeenCalledWith('a');
+    });
+
     it('does not check a controlled active node when committing text in another title', () => {
       const onCheck = jest.fn();
       const { getByRole } = render(

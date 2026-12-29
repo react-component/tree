@@ -1269,13 +1269,24 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
     }
   };
 
-  onKeyDown: React.KeyboardEventHandler<HTMLDivElement> = event => {
-    const { activeKey, expandedKeys, checkedKeys, flattenNodes, keyEntities } = this.state;
-    const { onKeyDown, checkable, selectable, disabled, loadData } = this.props;
+  // TreeSelect forwards arrow keys from its search input directly.
+  onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>, handleShortcuts = true) => {
+    const { disabled, onKeyDown } = this.props;
 
     if (disabled) {
       return;
     }
+
+    if (handleShortcuts) {
+      this.handleKeyboardShortcut(event);
+    }
+
+    onKeyDown?.(event);
+  };
+
+  private handleKeyboardShortcut(event: React.KeyboardEvent<HTMLDivElement>) {
+    const { activeKey, expandedKeys, checkedKeys, flattenNodes, keyEntities } = this.state;
+    const { checkable, selectable, loadData } = this.props;
 
     // >>>>>>>>>> Direction
     switch (event.key) {
@@ -1382,9 +1393,7 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
         }
       }
     }
-
-    onKeyDown?.(event);
-  };
+  }
 
   /**
    * Only update the value which is not in props
@@ -1557,15 +1566,7 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
             onFocus={this.onFocus}
             onMouseDown={this.onMouseDown}
             onBlur={this.onBlur}
-            onKeyDown={event => {
-              // Title controls handle their own keys. TreeSelect forwards arrows
-              // from its input by calling this.onKeyDown directly.
-              if (event.target === event.currentTarget) {
-                this.onKeyDown(event);
-              } else if (!disabled) {
-                this.props.onKeyDown?.(event);
-              }
-            }}
+            onKeyDown={event => this.onKeyDown(event, event.target === event.currentTarget)}
             onActiveChange={this.onActiveChange}
             onListChangeStart={this.onListChangeStart}
             onListChangeEnd={this.onListChangeEnd}
