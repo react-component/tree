@@ -317,14 +317,17 @@ describe('Tree Draggable', () => {
 
       const upper = { clientX: 50, clientY: 2 };
       const lower = { clientX: 50, clientY: 18 };
+      const inside = { clientX: 90, clientY: 18 };
 
-      function hoverRow(lazy = false) {
+      function hoverRow(lazy = false, props: Partial<TreeProps> = {}) {
+        const ref = React.createRef<Tree>();
         const onDragEnter = jest.fn();
         const onDragOver = jest.fn();
         const onExpand = jest.fn();
         const loadData = jest.fn(() => Promise.resolve());
         const { getByText } = render(
           <Tree
+            ref={ref}
             draggable
             expandedKeys={[]}
             treeData={[
@@ -337,12 +340,86 @@ describe('Tree Draggable', () => {
             onDragOver={onDragOver}
             onExpand={onExpand}
             loadData={lazy ? loadData : undefined}
+            {...props}
           />,
         );
         const source = getByText('source');
         fireDragEvent(source, 'dragStart', { clientX: 50 });
-        return { source, row: getByText('B'), onDragEnter, onDragOver, onExpand, loadData };
+        return { ref, source, row: getByText('B'), onDragEnter, onDragOver, onExpand, loadData };
       }
+
+      it.each([true, false])(
+        'rechecks the latest gap pointing back to the source (allowed=%s)',
+        async allowed => {
+          const onExpand = jest.fn();
+          const treeData = [
+            { key: 0, title: 'source' },
+            { key: 'folder', title: 'folder', children: [{ key: 'child', title: 'child' }] },
+          ];
+          const tree = (allowDrop: TreeProps['allowDrop']) => (
+            <Tree draggable treeData={treeData} allowDrop={allowDrop} onExpand={onExpand} />
+          );
+          const { getByText, queryByText, rerender } = render(tree(() => true));
+          const row = getByText('folder');
+          fireDragEvent(getByText('source'), 'dragStart', { clientX: 50 });
+          fireDragEvent(row, 'dragEnter', inside);
+          await advance(400);
+          fireDragEvent(row, 'dragOver', upper);
+          rerender(
+            tree(({ dropNode, dropPosition }) =>
+              allowed ? dropNode.key === 0 && dropPosition === 1 : dropNode.key === 'folder',
+            ),
+          );
+          await advance(399);
+          expect(onExpand).not.toHaveBeenCalled();
+          await advance(1);
+          expect(onExpand).toHaveBeenCalledTimes(allowed ? 1 : 0);
+          expect(!!queryByText('child')).toBe(allowed);
+        },
+      );
+
+      it.each([false, true])(
+        'only navigates existing children on gap-only hover (lazy=%s)',
+        async lazy => {
+          const { row, onExpand, loadData } = hoverRow(lazy, {
+            allowDrop: ({ dropPosition }) => dropPosition !== 0,
+          });
+          fireDragEvent(row, 'dragEnter', lower);
+          await advance(800);
+          expect(onExpand).toHaveBeenCalledTimes(lazy ? 0 : 1);
+          expect(loadData).not.toHaveBeenCalled();
+        },
+      );
+
+      it('waits for a fresh hover delay after motion blocks lazy expansion', async () => {
+        const { ref, row, onDragOver, onExpand, loadData } = hoverRow(true, {
+          loadedKeys: [],
+          allowDrop: ({ dropPosition }) => dropPosition === 0,
+        });
+        await advance(0);
+        fireDragEvent(row, 'dragEnter', inside);
+        act(() => ref.current.onListChangeStart());
+        await advance(800);
+        expect(onExpand).not.toHaveBeenCalled();
+        expect(loadData).not.toHaveBeenCalled();
+
+        act(() => ref.current.onListChangeEnd());
+        await advance(1000);
+        expect(onExpand).not.toHaveBeenCalled();
+        fireDragEvent(row, 'dragOver', inside);
+        await advance(799);
+        expect(onExpand).not.toHaveBeenCalled();
+        expect(loadData).not.toHaveBeenCalled();
+        await advance(1);
+        expect(onExpand).toHaveBeenCalledTimes(1);
+        expect(onExpand.mock.calls[0][1].nativeEvent).toBe(
+          onDragOver.mock.calls[0][0].event.nativeEvent,
+        );
+        fireDragEvent(row, 'dragOver', inside);
+        await advance(800);
+        expect(onExpand).toHaveBeenCalledTimes(1);
+        expect(loadData).toHaveBeenCalledTimes(1);
+      });
 
       it.each([false, true])('restarts the delay on the same row (lazy=%s)', async lazy => {
         const { row, onDragEnter, onDragOver, onExpand, loadData } = hoverRow(lazy);
