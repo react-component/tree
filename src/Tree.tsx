@@ -265,8 +265,6 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
 
   destroyed: boolean = false;
 
-  delayedDragEnterLogic: Record<SafeKey, number> = {};
-
   loadingRetryTimes: Record<SafeKey, number> = {};
 
   state: TreeState<TreeDataType> = {
@@ -314,7 +312,13 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
 
   dragNodeProps: TreeNodeProps<TreeDataType> = null;
 
-  currentMouseOverDroppableNodeKey = null;
+  dragHover: {
+    key: Key;
+    enterTarget?: EventTarget;
+    drop?: ReturnType<typeof calcDropPosition>;
+    timer?: number;
+    fired: boolean;
+  } | null = null;
 
   focusedByMouse = false;
 
@@ -343,18 +347,11 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
   }
 
   componentWillUnmount() {
-    this.clearDelayedDragEnterLogic();
+    this.clearDragHover();
     window.removeEventListener('dragend', this.onWindowDragEnd);
     window.removeEventListener('mouseup', this.onGlobalMouseUp);
     this.destroyed = true;
   }
-
-  clearDelayedDragEnterLogic = () => {
-    Object.values(this.delayedDragEnterLogic).forEach(timeoutId => {
-      clearTimeout(timeoutId);
-    });
-    this.delayedDragEnterLogic = {};
-  };
 
   static getDerivedStateFromProps(props: TreeProps, prevState: TreeState) {
     const { prevProps } = prevState;
@@ -502,6 +499,7 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
     const { onDragStart } = this.props;
     const { eventKey } = nodeProps;
 
+    this.clearDragHover();
     this.dragNodeProps = nodeProps;
     this.dragStartMousePosition = {
       x: event.clientX,
@@ -523,6 +521,106 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
     onDragStart?.({ event, node: convertNodePropsToEventData<TreeDataType>(nodeProps) });
   };
 
+  clearDragHover = () => {
+    window.clearTimeout(this.dragHover?.timer);
+    this.dragHover = null;
+  };
+
+  updateDragHover = (
+    event: React.DragEvent<HTMLDivElement>,
+    nodeProps: TreeNodeProps<TreeDataType>,
+    drop: ReturnType<typeof calcDropPosition> | null,
+  ) => {
+    const { eventKey } = nodeProps;
+    const hover = this.dragHover;
+    if (
+      !hover ||
+      hover.key !== eventKey ||
+      hover.fired ||
+      this.dragNodeProps.eventKey === eventKey
+    ) {
+      return;
+    }
+
+    // Keep the latest gap even if the drop indicator is reset over the drag source.
+    hover.drop = drop;
+    if (!drop) {
+      window.clearTimeout(hover.timer);
+      hover.timer = undefined;
+      return;
+    }
+    if (hover.timer !== undefined) {
+      return;
+    }
+
+    event.persist();
+    hover.timer = window.setTimeout(() => {
+      hover.timer = undefined;
+      const { draggingNodeKey, dragChildrenKeys, keyEntities, expandedKeys, flattenNodes } =
+        this.state;
+      if (
+        this.dragHover !== hover ||
+        !hover.drop ||
+        draggingNodeKey === null ||
+        dragChildrenKeys.includes(eventKey)
+      ) {
+        return;
+      }
+
+      const entity = getEntity(keyEntities, eventKey);
+      const source = getEntity(keyEntities, draggingNodeKey);
+      const { dropTargetKey, dropPosition } = hover.drop;
+      const dropTarget = getEntity(keyEntities, dropTargetKey);
+      const { allowDrop, loadData } = this.props;
+      // Check the current path of the hovered row, even if a gap targets its ancestor.
+      if (
+        !entity ||
+        !source ||
+        !dropTarget ||
+        entity.nodes.includes(source.node) ||
+        dropTarget.parent?.nodes.includes(source.node) ||
+        expandedKeys.includes(eventKey) ||
+        !flattenNodes.some(node => node.key === eventKey) ||
+        !allowDrop({ dragNode: source.node, dropNode: dropTarget.node, dropPosition })
+      ) {
+        return;
+      }
+
+      const target = convertNodePropsToEventData<TreeDataType>({
+        ...nodeProps,
+        ...getTreeNodeProps(eventKey, this.getTreeNodeRequiredProps()),
+        data: entity.node,
+        active: this.state.activeKey === eventKey,
+      });
+      const hasChildren = !!entity.children?.length;
+      if (loadData && !hasChildren) {
+        // Motion can block onNodeExpand. Let the next dragover start a fresh delay.
+        if (
+          this.state.listChanging ||
+          target.loading ||
+          target.loaded ||
+          target.isLeaf ||
+          ((dropTargetKey !== eventKey || dropPosition !== 0) &&
+            !allowDrop({ dragNode: source.node, dropNode: entity.node, dropPosition: 0 }))
+        ) {
+          return;
+        }
+        hover.fired = true;
+        this.onNodeExpand(event, target);
+        return;
+      }
+
+      hover.fired = true;
+      const newExpandedKeys = hasChildren ? arrAdd(expandedKeys, eventKey) : [...expandedKeys];
+      this.setExpandedKeys(newExpandedKeys);
+      this.props.onExpand?.(newExpandedKeys, {
+        node: target,
+        expanded: true,
+        nativeEvent: event.nativeEvent,
+      });
+    }, 800);
+  };
+
   /**
    * [Legacy] Select handler is smaller than node,
    * so that this will trigger when drag enter node or select handler.
@@ -535,28 +633,21 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
     nodeProps: TreeNodeProps<TreeDataType>,
   ) => {
     const { expandedKeys, keyEntities, dragChildrenKeys, flattenNodes, indent } = this.state;
-    const { onDragEnter, onExpand, allowDrop, direction } = this.props;
-    const { pos, eventKey } = nodeProps;
-
-    // record the key of node which is latest entered, used in dragleave event.
-    if (this.currentMouseOverDroppableNodeKey !== eventKey) {
-      this.currentMouseOverDroppableNodeKey = eventKey;
-    }
+    const { onDragEnter, allowDrop, direction } = this.props;
+    const { eventKey } = nodeProps;
 
     if (!this.dragNodeProps) {
       this.resetDragState();
       return;
     }
 
-    const {
-      dropPosition,
-      dropLevelOffset,
-      dropTargetKey,
-      dropContainerKey,
-      dropTargetPos,
-      dropAllowed,
-      dragOverNodeKey,
-    } = calcDropPosition<TreeDataType>(
+    if (this.dragHover?.key !== eventKey) {
+      this.clearDragHover();
+      this.dragHover = { key: eventKey, fired: false };
+    }
+    this.dragHover.enterTarget = event.target;
+
+    const drop = calcDropPosition<TreeDataType>(
       event,
       this.dragNodeProps,
       nodeProps,
@@ -569,45 +660,13 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
       direction,
     );
 
-    if (
-      // don't allow drop inside its children
-      dragChildrenKeys.includes(dropTargetKey) ||
-      // don't allow drop when drop is not allowed caculated by calcDropPosition
-      !dropAllowed
-    ) {
+    // The hovered row can expand even when the gap points back to the drag source.
+    const { dropAllowed, dropTargetKey, dropLevelOffset } = drop;
+    const allowed = dropAllowed && !dragChildrenKeys.includes(dropTargetKey);
+    this.updateDragHover(event, nodeProps, allowed ? drop : null);
+    if (!allowed) {
       this.resetDragState();
       return;
-    }
-
-    // Side effect for delay drag
-    this.clearDelayedDragEnterLogic();
-
-    if (this.dragNodeProps.eventKey !== nodeProps.eventKey) {
-      // hoist expand logic here
-      // since if logic is on the bottom
-      // it will be blocked by abstract dragover node check
-      //   => if you dragenter from top, you mouse will still be consider as in the top node
-      event.persist();
-      this.delayedDragEnterLogic[pos] = window.setTimeout(() => {
-        if (this.state.draggingNodeKey === null) {
-          return;
-        }
-
-        let newExpandedKeys = [...expandedKeys];
-        const entity = getEntity(keyEntities, nodeProps.eventKey);
-
-        if (entity && (entity.children || []).length) {
-          newExpandedKeys = arrAdd(expandedKeys, nodeProps.eventKey);
-        }
-
-        this.setExpandedKeys(newExpandedKeys);
-
-        onExpand?.(newExpandedKeys, {
-          node: convertNodePropsToEventData<TreeDataType>(nodeProps),
-          expanded: true,
-          nativeEvent: event.nativeEvent,
-        });
-      }, 800);
     }
 
     // Skip if drag node is self
@@ -617,15 +676,7 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
     }
 
     // Update drag over node and drag state
-    this.setState({
-      dragOverNodeKey,
-      dropPosition,
-      dropLevelOffset,
-      dropTargetKey,
-      dropContainerKey,
-      dropTargetPos,
-      dropAllowed,
-    });
+    this.setState(drop);
 
     onDragEnter?.({
       event,
@@ -645,15 +696,7 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
       return;
     }
 
-    const {
-      dropPosition,
-      dropLevelOffset,
-      dropTargetKey,
-      dropContainerKey,
-      dropTargetPos,
-      dropAllowed,
-      dragOverNodeKey,
-    } = calcDropPosition<TreeDataType>(
+    const drop = calcDropPosition<TreeDataType>(
       event,
       this.dragNodeProps,
       nodeProps,
@@ -666,9 +709,18 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
       direction,
     );
 
-    if (dragChildrenKeys.includes(dropTargetKey) || !dropAllowed) {
-      // don't allow drop inside its children
-      // don't allow drop when drop is not allowed calculated by calcDropPosition
+    const {
+      dropPosition,
+      dropLevelOffset,
+      dropTargetKey,
+      dropContainerKey,
+      dropTargetPos,
+      dropAllowed,
+      dragOverNodeKey,
+    } = drop;
+    const allowed = dropAllowed && !dragChildrenKeys.includes(dropTargetKey);
+    this.updateDragHover(event, nodeProps, allowed ? drop : null);
+    if (!allowed) {
       return;
     }
 
@@ -695,29 +747,23 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
       dropAllowed === this.state.dropAllowed &&
       dragOverNodeKey === this.state.dragOverNodeKey
     )) {
-      this.setState({
-        dropPosition,
-        dropLevelOffset,
-        dropTargetKey,
-        dropContainerKey,
-        dropTargetPos,
-        dropAllowed,
-        dragOverNodeKey,
-      });
+      this.setState(drop);
     }
 
     onDragOver?.({ event, node: convertNodePropsToEventData<TreeDataType>(nodeProps) });
   };
 
   onNodeDragLeave: NodeDragEventHandler<TreeDataType> = (event, nodeProps) => {
-    // if it is outside the droppable area
-    // currentMouseOverDroppableNodeKey will be updated in dragenter event when into another droppable receiver.
-    if (
-      this.currentMouseOverDroppableNodeKey === nodeProps.eventKey &&
-      !event.currentTarget.contains(event.relatedTarget as Node)
-    ) {
-      this.resetDragState();
-      this.currentMouseOverDroppableNodeKey = null;
+    const hover = this.dragHover;
+    if (hover && hover.key === nodeProps.eventKey) {
+      const { currentTarget, relatedTarget, target } = event;
+      // A new child can receive dragenter before the old child's dragleave.
+      const nextTarget = relatedTarget ?? (hover.enterTarget !== target ? hover.enterTarget : null);
+      const NodeCtor = currentTarget.ownerDocument.defaultView?.Node ?? Node;
+      if (!(nextTarget instanceof NodeCtor) || !currentTarget.contains(nextTarget)) {
+        this.clearDragHover();
+        this.resetDragState();
+      }
     }
 
     const { onDragLeave } = this.props;
@@ -757,6 +803,7 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
       this.state;
 
     if (!dropAllowed) {
+      this.clearDragHover();
       return;
     }
 
@@ -826,7 +873,7 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
       });
     }
     this.dragStartMousePosition = null;
-    this.currentMouseOverDroppableNodeKey = null;
+    this.clearDragHover();
   };
 
   triggerExpandActionExpand: NodeMouseEventHandler = (e, treeNode) => {
@@ -1194,7 +1241,7 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
             // [Legacy] Refresh logic
             const newFlattenTreeData = flattenTreeData<TreeDataType>(
               this.state.treeData,
-              expandedKeys,
+              this.state.expandedKeys,
               fieldNames,
             );
             this.setUncontrolledState({ flattenNodes: newFlattenTreeData });
