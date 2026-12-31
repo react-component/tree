@@ -535,7 +535,7 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
     nodeProps: TreeNodeProps<TreeDataType>,
   ) => {
     const { expandedKeys, keyEntities, dragChildrenKeys, flattenNodes, indent } = this.state;
-    const { onDragEnter, onExpand, allowDrop, direction } = this.props;
+    const { onDragEnter, allowDrop, direction } = this.props;
     const { pos, eventKey } = nodeProps;
 
     // record the key of node which is latest entered, used in dragleave event.
@@ -569,6 +569,8 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
       direction,
     );
 
+    this.clearDelayedDragEnterLogic();
+
     if (
       // don't allow drop inside its children
       dragChildrenKeys.includes(dropTargetKey) ||
@@ -579,31 +581,52 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
       return;
     }
 
-    // Side effect for delay drag
-    this.clearDelayedDragEnterLogic();
-
-    if (this.dragNodeProps.eventKey !== nodeProps.eventKey) {
+    if (this.dragNodeProps.eventKey !== eventKey) {
       // hoist expand logic here
       // since if logic is on the bottom
       // it will be blocked by abstract dragover node check
       //   => if you dragenter from top, you mouse will still be consider as in the top node
       event.persist();
       this.delayedDragEnterLogic[pos] = window.setTimeout(() => {
-        if (this.state.draggingNodeKey === null) {
+        const { draggingNodeKey, keyEntities, expandedKeys } = this.state;
+        if (draggingNodeKey === null || this.currentMouseOverDroppableNodeKey !== eventKey) {
           return;
         }
 
-        let newExpandedKeys = [...expandedKeys];
-        const entity = getEntity(keyEntities, nodeProps.eventKey);
-
-        if (entity && (entity.children || []).length) {
-          newExpandedKeys = arrAdd(expandedKeys, nodeProps.eventKey);
+        const entity = getEntity(keyEntities, eventKey);
+        const source = getEntity(keyEntities, draggingNodeKey);
+        if (!entity || !source) {
+          return;
         }
 
+        // The node and its expansion state can change during the delay.
+        const target = convertNodePropsToEventData<TreeDataType>({
+          ...nodeProps,
+          ...getTreeNodeProps(eventKey, this.getTreeNodeRequiredProps()),
+          data: entity.node,
+          active: this.state.activeKey === eventKey,
+        });
+        const hasChildren = !!entity.children?.length;
+        if (this.props.loadData && !hasChildren) {
+          // A gap can target an ancestor of the hovered node.
+          if (
+            !dragChildrenKeys.includes(eventKey) &&
+            !target.expanded &&
+            !target.loading &&
+            !target.loaded &&
+            !target.isLeaf &&
+            this.props.allowDrop({ dragNode: source.node, dropNode: entity.node, dropPosition: 0 })
+          ) {
+            this.onNodeExpand(event, target);
+          }
+          return;
+        }
+
+        const newExpandedKeys = hasChildren ? arrAdd(expandedKeys, eventKey) : [...expandedKeys];
         this.setExpandedKeys(newExpandedKeys);
 
-        onExpand?.(newExpandedKeys, {
-          node: convertNodePropsToEventData<TreeDataType>(nodeProps),
+        this.props.onExpand?.(newExpandedKeys, {
+          node: target,
           expanded: true,
           nativeEvent: event.nativeEvent,
         });
@@ -669,6 +692,7 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
     if (dragChildrenKeys.includes(dropTargetKey) || !dropAllowed) {
       // don't allow drop inside its children
       // don't allow drop when drop is not allowed calculated by calcDropPosition
+      this.clearDelayedDragEnterLogic();
       return;
     }
 
@@ -1194,7 +1218,7 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
             // [Legacy] Refresh logic
             const newFlattenTreeData = flattenTreeData<TreeDataType>(
               this.state.treeData,
-              expandedKeys,
+              this.state.expandedKeys,
               fieldNames,
             );
             this.setUncontrolledState({ flattenNodes: newFlattenTreeData });

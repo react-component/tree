@@ -300,6 +300,140 @@ describe('Tree Draggable', () => {
       domSpy.mockRestore();
     });
 
+    describe('drag expansion with loadData', () => {
+      beforeEach(() => {
+        jest.useFakeTimers();
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      async function advance(ms: number) {
+        await act(async () => {
+          jest.advanceTimersByTime(ms);
+        });
+      }
+
+      function dragEnterTarget(isLeaf?: boolean) {
+        const onExpand = jest.fn();
+        const loadData = jest.fn(() => Promise.resolve());
+        const props = { draggable: true, onExpand, loadData };
+
+        function Demo(overrides: Partial<TreeProps>) {
+          const [loaded, setLoaded] = React.useState(false);
+          const children = loaded ? [{ key: 'child', title: 'child' }] : undefined;
+          const treeData = [
+            { key: 'source', title: 'source' },
+            { key: 'target', title: 'target', isLeaf, children },
+          ];
+          return (
+            <Tree {...props} treeData={treeData} onLoad={() => setLoaded(true)} {...overrides} />
+          );
+        }
+
+        const { getByText, rerender } = render(<Demo />);
+        const update = (next: Partial<TreeProps>) => rerender(<Demo {...next} />);
+        fireEvent.dragStart(getByText('source'));
+        fireEvent.dragEnter(getByText('target'));
+        return { getByText, onExpand, loadData, update };
+      }
+
+      it.each([false, undefined])('loads after 800ms with isLeaf=%s', async isLeaf => {
+        const { getByText, onExpand, loadData } = dragEnterTarget(isLeaf);
+        await advance(799);
+        expect(onExpand).not.toHaveBeenCalled();
+        expect(loadData).not.toHaveBeenCalled();
+
+        await advance(1);
+        expect(onExpand).toHaveBeenCalledWith(
+          ['target'],
+          expect.objectContaining({ expanded: true }),
+        );
+        expect(loadData).toHaveBeenCalledTimes(1);
+        expect(loadData).toHaveBeenCalledWith(expect.objectContaining({ key: 'target' }));
+        expect(getByText('child')).toBeInTheDocument();
+      });
+
+      it('does not expand after leaving the target', async () => {
+        const { getByText, onExpand, loadData } = dragEnterTarget();
+        fireEvent.dragLeave(getByText('target'));
+        await advance(800);
+        expect(onExpand).not.toHaveBeenCalled();
+        expect(loadData).not.toHaveBeenCalled();
+      });
+
+      it('does not expand a leaf', async () => {
+        const { onExpand, loadData } = dragEnterTarget(true);
+        await advance(800);
+        expect(onExpand).not.toHaveBeenCalled();
+        expect(loadData).not.toHaveBeenCalled();
+      });
+
+      it.each([{ loadedKeys: ['target'] }, { treeData: [] }, { allowDrop: () => false }])(
+        'rechecks the target after props change to %p during the delay',
+        async props => {
+          const { onExpand, loadData, update } = dragEnterTarget();
+          update(props);
+          await advance(800);
+          expect(onExpand).not.toHaveBeenCalled();
+          expect(loadData).not.toHaveBeenCalled();
+        },
+      );
+
+      function renderControlledTree() {
+        const onExpand = jest.fn();
+        const loadData = jest.fn(() => delay(100));
+        const treeData = [
+          { key: 'source', title: 'source' },
+          { key: 'parent', title: 'parent', children: [{ key: 'child', title: 'child' }] },
+        ];
+        const props = { draggable: true, treeData, loadData };
+
+        function Demo() {
+          const [keys, setKeys] = React.useState<React.Key[]>(['parent']);
+          const handleExpand = (next: React.Key[]) => {
+            onExpand(next);
+            setKeys(next);
+          };
+          return <Tree {...props} expandedKeys={keys} onExpand={handleExpand} />;
+        }
+
+        return { ...render(<Demo />), onExpand, loadData };
+      }
+
+      it('does not load a descendant when the drop target shifts to its parent', async () => {
+        const { getByText, getByRole, onExpand, loadData } = renderControlledTree();
+        fireDragEvent(getByText('parent'), 'dragStart', { clientX: 150 });
+        const position = { clientX: 50, clientY: 18 };
+        fireDragEvent(getByText('child'), 'dragEnter', position);
+        fireDragEvent(getByText('child'), 'dragOver', position);
+        expect(getByRole('treeitem', { name: 'parent' })).toHaveClass('drop-target');
+
+        await advance(800);
+        expect(loadData).not.toHaveBeenCalled();
+        expect(onExpand).not.toHaveBeenCalled();
+      });
+
+      it('keeps a controlled parent collapsed when the hovered child finishes loading', async () => {
+        const { getByText, queryByText, getByRole, onExpand, loadData } = renderControlledTree();
+        fireEvent.dragStart(getByText('source'));
+        fireEvent.dragEnter(getByText('child'));
+        await advance(800);
+        expect(onExpand).toHaveBeenCalledWith(['parent', 'child']);
+        expect(getByRole('treeitem', { name: 'child', expanded: true })).toBeInTheDocument();
+        expect(loadData).toHaveBeenCalledTimes(1);
+
+        fireEvent.dragEnd(getByText('source'));
+        const parent = getByRole('treeitem', { name: 'parent' });
+        fireEvent.click(parent.querySelector('.rc-tree-switcher'));
+        expect(queryByText('child')).toBeNull();
+        await advance(100);
+        expect(queryByText('child')).toBeNull();
+        expect(loadData).toHaveBeenCalledTimes(1);
+      });
+    });
+
     (['ltr', 'rtl'] as const).forEach(dir => {
       const base = dir === 'ltr' ? 1 : -1;
 
