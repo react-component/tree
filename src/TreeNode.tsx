@@ -1,6 +1,12 @@
 import React from 'react';
 import { clsx } from 'clsx';
-import { getId, isReactRenderable, pickAttrs } from '@rc-component/util';
+import {
+  getId,
+  isReactRenderable,
+  pickAttrs,
+  useComposeRef,
+  useLayoutEffect,
+} from '@rc-component/util';
 import { TreeContext, UnstableContext } from './contextTypes';
 import Indent from './Indent';
 import type { TreeNodeProps } from './interface';
@@ -42,11 +48,22 @@ const TreeNode: React.FC<Readonly<TreeNodeProps>> = props => {
   const nodeId = getId(treeId, eventKey);
 
   const context = React.useContext(TreeContext);
-  const { classNames: treeClassNames, styles } = context || {};
+  const { classNames: treeClassNames, styles, onNodeRef } = context || {};
 
   const unstableContext = React.useContext(UnstableContext);
 
   const selectHandleRef = React.useRef<HTMLSpanElement>(null);
+  const rowRef = React.useRef<HTMLDivElement>(null);
+  const mergedRef = useComposeRef(domRef, rowRef);
+
+  useLayoutEffect(() => {
+    if (!onNodeRef || !rowRef.current) {
+      return;
+    }
+
+    const cleanup = onNodeRef(data, rowRef.current);
+    return typeof cleanup === 'function' ? cleanup : undefined;
+  }, [data, onNodeRef]);
 
   const [dragNodeHighlight, setDragNodeHighlight] = React.useState<boolean>(false);
 
@@ -421,7 +438,7 @@ const TreeNode: React.FC<Readonly<TreeNodeProps>> = props => {
 
   return (
     <div
-      ref={domRef}
+      ref={mergedRef}
       role="treeitem"
       id={nodeId}
       aria-expanded={memoizedIsLeaf ? undefined : expanded}

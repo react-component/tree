@@ -99,6 +99,7 @@ npm start
 | onLoad | 当节点加载时触发。如果设置了 `loadedKeys`，则必须处理 `onLoad` 以避免无限循环 | function(loadedKeys, {event, node}) | - |
 | onMouseEnter | 当鼠标进入树节点时调用 | function({event,node}) | - |
 | onMouseLeave | 当鼠标离开树节点时调用 | function({event,node}) | - |
+| onNodeRef | 在树节点行挂载后接收原始节点数据和对应的 `treeitem` 元素。可返回清理函数，在节点数据或回调变化、行卸载（包括虚拟滚动移出渲染范围）时执行 | `(node: T, element: HTMLDivElement) => void \| (() => void)` | - |
 | onRightClick | 选择当前树节点并显示自定义上下文菜单 | function({event,node}) | - |
 | onSelect | 点击树节点时触发 | function(selectedKeys, e:{selected: boolean, selectedNodes, node, event, nativeEvent}) | - |
 | switcherIcon | 具体切换器图标。 | ReactNode / (props: TreeNodeAttribute) => ReactNode | - |

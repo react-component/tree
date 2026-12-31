@@ -13,7 +13,7 @@ import type {
   KeyEntities,
   TreeNodeProps,
 } from './interface';
-import type { DraggableConfig, SemanticName } from './Tree';
+import type { DraggableConfig, SemanticName, TreeProps } from './Tree';
 
 export type NodeMouseEventParams<
   TreeDataType extends BasicDataNode = DataNode,
@@ -72,6 +72,7 @@ export interface TreeContextProps<TreeDataType extends BasicDataNode = DataNode>
   loadData: (treeNode: EventDataNode<TreeDataType>) => Promise<void>;
   filterTreeNode: (treeNode: EventDataNode<TreeDataType>) => boolean;
   titleRender?: (node: any) => React.ReactNode;
+  onNodeRef?: TreeProps<TreeDataType>['onNodeRef'];
 
   onNodeClick: NodeMouseEventHandler<TreeDataType>;
   onNodeDoubleClick: NodeMouseEventHandler<TreeDataType>;
