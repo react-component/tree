@@ -99,6 +99,7 @@ Then open `http://localhost:8000`.
 | onLoad | Trigger when a node is loaded. If you set the `loadedKeys`, you must handle `onLoad` to avoid infinity loop | function(loadedKeys, {event, node}) | - |
 | onMouseEnter | call when mouse enter a treeNode | function({event,node}) | - |
 | onMouseLeave | call when mouse leave a treeNode | function({event,node}) | - |
+| onNodeRef | Receives the original node and its current mounted `treeitem` row when all ancestors are expanded. Only one row per key is registered, even during animation. Optional cleanup runs as soon as an ancestor collapses, the node, row or callback changes, or the row unmounts (including virtual scrolling). | `(node: T, element: HTMLDivElement) => void \| (() => void)` | - |
 | onRightClick | select current treeNode and show customized contextmenu | function({event,node}) | - |
 | onSelect | click the treeNode to fire | function(selectedKeys, e:{selected: bool, selectedNodes, node, event, nativeEvent}) | - |
 | switcherIcon | specific the switcher icon. | ReactNode / (props: TreeNodeAttribute) => ReactNode | - |

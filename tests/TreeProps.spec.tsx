@@ -961,4 +961,56 @@ describe('Tree Props', () => {
       container.querySelectorAll('.rc-tree-title')[1].querySelector('.bamboo-span').textContent,
     ).toEqual('bamboo');
   });
+
+  it('onNodeRef receives the original nodes and treeitem rows with custom fieldNames', () => {
+    type Node = FieldDataNode<{ value: number; label: string }, 'items'>;
+    const child = { value: 0, label: 'Child' };
+    const parent = { value: 1, label: 'Parent', items: [child] };
+    const rows = new Map<Node, HTMLDivElement>();
+    const { container, getAllByRole } = render(
+      <Tree<Node>
+        defaultExpandAll
+        treeData={[parent]}
+        fieldNames={{ key: 'value', title: 'label', children: 'items' }}
+        titleRender={node => <span>{node.label}</span>}
+        onNodeRef={(node, element) => {
+          rows.set(node, element);
+        }}
+      />,
+    );
+
+    const [parentRow, childRow] = getAllByRole('treeitem');
+    expect(rows.get(parent)).toBe(parentRow);
+    expect(rows.get(child)).toBe(childRow);
+    expect(childRow).toBeInstanceOf(HTMLDivElement);
+    expect(container.querySelector('[onNodeRef]')).toBeNull();
+  });
+
+  it('onNodeRef cleans up when the node or callback changes and on unmount', () => {
+    const node = { key: 0, title: 'A' };
+    const updated = { ...node, title: 'B' };
+    const events: string[] = [];
+    const register = (name: string) => ({ title }: typeof node) => {
+      events.push(`add ${name} ${title}`);
+      return () => {
+        events.push(`remove ${name} ${title}`);
+      };
+    };
+    const first = register('first');
+    const { rerender, unmount } = render(<Tree treeData={[node]} onNodeRef={first} />);
+
+    rerender(<Tree treeData={[node]} onNodeRef={first} selectedKeys={[0]} />);
+    rerender(<Tree treeData={[updated]} onNodeRef={first} />);
+    rerender(<Tree treeData={[updated]} onNodeRef={register('second')} />);
+    unmount();
+
+    expect(events).toEqual([
+      'add first A',
+      'remove first A',
+      'add first B',
+      'remove first B',
+      'add second B',
+      'remove second B',
+    ]);
+  });
 });

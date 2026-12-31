@@ -120,6 +120,7 @@ export interface TreeProps<TreeDataType extends BasicDataNode = DataNode> {
   selectedKeys?: Key[];
   allowDrop?: AllowDrop<TreeDataType>;
   titleRender?: (node: TreeDataType) => React.ReactNode;
+  onNodeRef?: (node: TreeDataType, element: HTMLDivElement) => void | (() => void);
   dropIndicatorRender?: (props: DropIndicatorProps) => React.ReactNode;
   onMouseDown?: React.MouseEventHandler<HTMLDivElement>;
   onFocus?: React.FocusEventHandler<HTMLDivElement>;
@@ -1463,6 +1464,7 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
       scrollWidth,
       virtual,
       titleRender,
+      onNodeRef,
       dropIndicatorRender,
       onContextMenu,
       onScroll,
@@ -1513,6 +1515,7 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
       loadData,
       filterTreeNode,
       titleRender,
+      onNodeRef,
       onNodeClick: this.onNodeClick,
       onNodeDoubleClick: this.onNodeDoubleClick,
       onNodeExpand: this.onNodeExpand,

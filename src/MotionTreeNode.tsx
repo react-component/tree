@@ -15,6 +15,7 @@ interface MotionTreeNodeProps extends Omit<TreeNodeProps, 'domRef'> {
   onMotionStart: () => void;
   onMotionEnd: () => void;
   motionType?: 'show' | 'hide';
+  disableNodeRef?: boolean;
 
   treeNodeRequiredProps: TreeNodeRequiredProps;
 }
@@ -26,6 +27,7 @@ const MotionTreeNode = React.forwardRef<HTMLDivElement, MotionTreeNodeProps>((or
     motion,
     motionNodes,
     motionType,
+    disableNodeRef,
     onMotionStart: onOriginMotionStart,
     onMotionEnd: onOriginMotionEnd,
     active,
@@ -33,7 +35,8 @@ const MotionTreeNode = React.forwardRef<HTMLDivElement, MotionTreeNodeProps>((or
     ...props
   } = oriProps;
   const [visible, setVisible] = React.useState(true);
-  const { prefixCls } = React.useContext(TreeContext);
+  const context = React.useContext(TreeContext);
+  const { prefixCls } = context;
 
   // Calculate target visible here.
   // And apply in effect to make `leave` motion work.
@@ -72,8 +75,9 @@ const MotionTreeNode = React.forwardRef<HTMLDivElement, MotionTreeNodeProps>((or
     }
   };
 
+  let content: React.ReactNode;
   if (motionNodes) {
-    return (
+    content = (
       <CSSMotion
         ref={ref}
         visible={visible}
@@ -116,8 +120,18 @@ const MotionTreeNode = React.forwardRef<HTMLDivElement, MotionTreeNodeProps>((or
         )}
       </CSSMotion>
     );
+  } else {
+    content = (
+      <TreeNode domRef={ref} className={className} style={style} {...props} active={active} />
+    );
   }
-  return <TreeNode domRef={ref} className={className} style={style} {...props} active={active} />;
+
+  // Keep both the row and its measurement ref mounted while it animates.
+  return (
+    <TreeContext.Provider value={disableNodeRef ? { ...context, onNodeRef: undefined } : context}>
+      {content}
+    </TreeContext.Provider>
+  );
 });
 
 if (process.env.NODE_ENV !== 'production') {
