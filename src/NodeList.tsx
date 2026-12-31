@@ -5,6 +5,7 @@
 import { getId, useId, useLayoutEffect } from '@rc-component/util';
 import VirtualList, { type ListRef } from '@rc-component/virtual-list';
 import * as React from 'react';
+import { TreeContext } from './contextTypes';
 import MotionTreeNode from './MotionTreeNode';
 import type {
   BasicDataNode,
@@ -170,7 +171,7 @@ const NodeList = React.forwardRef<NodeListRef, NodeListProps<any>>((props, ref) 
   const [prevExpandedKeys, setPrevExpandedKeys] = React.useState(expandedKeys);
   const [prevData, setPrevData] = React.useState(data);
   const [transitionData, setTransitionData] = React.useState(data);
-  const [transitionRange, setTransitionRange] = React.useState([]);
+  const [transitionRange, setTransitionRange] = React.useState<FlattenNode[]>([]);
   const [motionType, setMotionType] = React.useState<'show' | 'hide' | null>(null);
 
   // When motion end but data change, this will makes data back to previous one
@@ -244,6 +245,39 @@ const NodeList = React.forwardRef<NodeListRef, NodeListProps<any>>((props, ref) 
   }, [dragging]);
 
   const mergedData = motion ? transitionData : data;
+
+  // The animation can render rows from both the previous and the current list.
+  const checkNodeRefs = !!React.useContext(TreeContext)?.onNodeRef && mergedData !== data;
+  const isStaleRow = React.useMemo(() => {
+    if (!checkNodeRefs) {
+      return undefined;
+    }
+
+    const visible = new Map<Key, FlattenNode>();
+    data.forEach(node => visible.set(node.key, node));
+
+    // A previous range can still be mounted before the layout effect replaces it.
+    // Only an entering range from the current flattened list can register rows.
+    const entering =
+      motionType === 'show' && transitionRange.every(node => visible.get(node.key) === node);
+    if (motionType === 'show') {
+      // Reserve these keys even if the old list has the same data at the same position.
+      transitionRange.forEach(node => visible.delete(node.key));
+    }
+
+    return (node: FlattenNode) => {
+      if (node === MotionFlattenData) {
+        return !entering;
+      }
+      const current = visible.get(node.key);
+      return (
+        !current ||
+        current.data !== node.data ||
+        current.pos !== node.pos ||
+        current.parent?.key !== node.parent?.key
+      );
+    };
+  }, [checkNodeRefs, data, motionType, transitionRange]);
 
   const treeNodeRequiredProps = {
     expandedKeys,
@@ -333,6 +367,7 @@ const NodeList = React.forwardRef<NodeListRef, NodeListProps<any>>((props, ref) 
               motion={motion}
               motionNodes={key === MOTION_KEY ? transitionRange : null}
               motionType={motionType}
+              disableNodeRef={isStaleRow?.(treeNode)}
               onMotionStart={onListChangeStart}
               onMotionEnd={onMotionEnd}
               treeNodeRequiredProps={treeNodeRequiredProps}
