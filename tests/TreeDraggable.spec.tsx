@@ -300,7 +300,7 @@ describe('Tree Draggable', () => {
       domSpy.mockRestore();
     });
 
-    describe('drag expansion with loadData', () => {
+    describe('delayed drag expansion', () => {
       beforeEach(() => {
         jest.useFakeTimers();
       });
@@ -314,6 +314,91 @@ describe('Tree Draggable', () => {
           jest.advanceTimersByTime(ms);
         });
       }
+
+      const upper = { clientX: 50, clientY: 2 };
+      const lower = { clientX: 50, clientY: 18 };
+
+      function hoverRow(lazy = false) {
+        const onDragEnter = jest.fn();
+        const onDragOver = jest.fn();
+        const onExpand = jest.fn();
+        const loadData = jest.fn(() => Promise.resolve());
+        const { getByText } = render(
+          <Tree
+            draggable
+            expandedKeys={[]}
+            treeData={[
+              { key: 'source', title: 'source' },
+              { key: 'blocked', title: 'A' },
+              { key: 0, title: 'B', children: lazy ? undefined : [{ key: 'child' }] },
+            ]}
+            allowDrop={({ dropNode }) => dropNode.key !== 'blocked'}
+            onDragEnter={onDragEnter}
+            onDragOver={onDragOver}
+            onExpand={onExpand}
+            loadData={lazy ? loadData : undefined}
+          />,
+        );
+        const source = getByText('source');
+        fireDragEvent(source, 'dragStart', { clientX: 50 });
+        return { source, row: getByText('B'), onDragEnter, onDragOver, onExpand, loadData };
+      }
+
+      it.each([false, true])('restarts the delay on the same row (lazy=%s)', async lazy => {
+        const { row, onDragEnter, onDragOver, onExpand, loadData } = hoverRow(lazy);
+        fireDragEvent(row, 'dragEnter', lower);
+        await advance(400);
+        fireDragEvent(row, 'dragOver', upper);
+        await advance(800);
+        expect(onExpand).not.toHaveBeenCalled();
+        expect(loadData).not.toHaveBeenCalled();
+
+        fireDragEvent(row, 'dragOver', lower);
+        const { nativeEvent } = onDragOver.mock.calls[0][0].event;
+        await advance(799);
+        fireDragEvent(row, 'dragOver', lower);
+        expect(onExpand).not.toHaveBeenCalled();
+        expect(loadData).not.toHaveBeenCalled();
+        await advance(1);
+        expect(onExpand).toHaveBeenCalledWith([0], expect.objectContaining({ expanded: true }));
+        expect(onExpand.mock.calls[0][1].nativeEvent).toBe(nativeEvent);
+
+        fireDragEvent(row, 'dragOver', lower);
+        fireDragEvent(row, 'dragOver', upper);
+        fireDragEvent(row, 'dragOver', lower);
+        await advance(800);
+        expect(onExpand).toHaveBeenCalledTimes(1);
+        expect(loadData).toHaveBeenCalledTimes(lazy ? 1 : 0);
+        expect(onDragEnter).toHaveBeenCalledTimes(1);
+        expect(onDragOver).toHaveBeenCalledTimes(4);
+      });
+
+      it('starts on the first allowed over after a blocked enter', async () => {
+        const { row, onDragEnter, onExpand } = hoverRow();
+        fireDragEvent(row, 'dragEnter', upper);
+        fireDragEvent(row, 'dragOver', upper);
+        await advance(800);
+        expect(onExpand).not.toHaveBeenCalled();
+        fireDragEvent(row, 'dragOver', lower);
+        fireDragEvent(row, 'dragLeave', { relatedTarget: row });
+        await advance(800);
+        expect(onExpand).toHaveBeenCalledTimes(1);
+        expect(onDragEnter).not.toHaveBeenCalled();
+      });
+
+      it.each(['dragLeave', 'drop', 'dragStart'])(
+        'cancels a restarted delay on %s',
+        async action => {
+          const { source, row, onExpand, loadData } = hoverRow(true);
+          fireDragEvent(row, 'dragEnter', upper);
+          fireDragEvent(row, 'dragOver', lower);
+          fireDragEvent(action === 'dragStart' ? source : row, action);
+          fireDragEvent(row, 'dragOver', lower);
+          await advance(800);
+          expect(onExpand).not.toHaveBeenCalled();
+          expect(loadData).not.toHaveBeenCalled();
+        },
+      );
 
       function dragEnterTarget(isLeaf?: boolean) {
         const onExpand = jest.fn();
