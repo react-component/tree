@@ -314,6 +314,7 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
 
   dragHover: {
     key: Key;
+    enterTarget?: EventTarget;
     drop?: ReturnType<typeof calcDropPosition>;
     timer?: number;
     fired: boolean;
@@ -644,6 +645,7 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
       this.clearDragHover();
       this.dragHover = { key: eventKey, fired: false };
     }
+    this.dragHover.enterTarget = event.target;
 
     const drop = calcDropPosition<TreeDataType>(
       event,
@@ -752,12 +754,16 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
   };
 
   onNodeDragLeave: NodeDragEventHandler<TreeDataType> = (event, nodeProps) => {
-    if (
-      this.dragHover?.key === nodeProps.eventKey &&
-      !event.currentTarget.contains(event.relatedTarget as Node)
-    ) {
-      this.clearDragHover();
-      this.resetDragState();
+    const hover = this.dragHover;
+    if (hover && hover.key === nodeProps.eventKey) {
+      const { currentTarget, relatedTarget, target } = event;
+      // A new child can receive dragenter before the old child's dragleave.
+      const nextTarget = relatedTarget ?? (hover.enterTarget !== target ? hover.enterTarget : null);
+      const NodeCtor = currentTarget.ownerDocument.defaultView?.Node ?? Node;
+      if (!(nextTarget instanceof NodeCtor) || !currentTarget.contains(nextTarget)) {
+        this.clearDragHover();
+        this.resetDragState();
+      }
     }
 
     const { onDragLeave } = this.props;

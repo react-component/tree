@@ -450,6 +450,59 @@ describe('Tree Draggable', () => {
         expect(onDragOver).toHaveBeenCalledTimes(4);
       });
 
+      it.each([false, true])(
+        'keeps the original delay across child transitions without relatedTarget (lazy=%s)',
+        async lazy => {
+          const onDragLeave = jest.fn();
+          const { row: title, onExpand, loadData } = hoverRow(lazy, { onDragLeave });
+          const wrapper = title.parentElement;
+          fireDragEvent(title, 'dragEnter', inside);
+          await advance(300);
+          fireDragEvent(wrapper, 'dragEnter', inside);
+          fireDragEvent(title, 'dragLeave', { relatedTarget: null });
+          await advance(300);
+          fireDragEvent(title, 'dragEnter', inside);
+          fireDragEvent(wrapper, 'dragLeave', { relatedTarget: null });
+          expect(onDragLeave).toHaveBeenCalledTimes(2);
+
+          await advance(199);
+          expect(onExpand).not.toHaveBeenCalled();
+          expect(loadData).not.toHaveBeenCalled();
+          await advance(1);
+          expect(onExpand).toHaveBeenCalledWith([0], expect.objectContaining({ expanded: true }));
+          expect(loadData).toHaveBeenCalledTimes(lazy ? 1 : 0);
+
+          fireDragEvent(wrapper, 'dragEnter', inside);
+          fireDragEvent(title, 'dragLeave', { relatedTarget: null });
+          await advance(800);
+          expect(onExpand).toHaveBeenCalledTimes(1);
+          expect(loadData).toHaveBeenCalledTimes(lazy ? 1 : 0);
+        },
+      );
+
+      it.each(['latest target', 'outside row', 'window', 'detached target'])(
+        'cancels expansion on dragLeave after a child transition (%s)',
+        async scenario => {
+          const { row, source, onExpand, loadData } = hoverRow(true);
+          const child = row.appendChild(document.createElement('span'));
+          fireDragEvent(row, 'dragEnter', inside);
+          fireDragEvent(child, 'dragEnter', inside);
+          if (scenario === 'latest target') {
+            fireDragEvent(row, 'dragLeave', { relatedTarget: null });
+            fireDragEvent(child, 'dragLeave', { relatedTarget: null });
+          } else if (scenario === 'detached target') {
+            child.remove();
+            fireDragEvent(row, 'dragLeave', { relatedTarget: null });
+          } else {
+            const relatedTarget = scenario === 'window' ? window : source;
+            fireDragEvent(row, 'dragLeave', { relatedTarget });
+          }
+          await advance(800);
+          expect(onExpand).not.toHaveBeenCalled();
+          expect(loadData).not.toHaveBeenCalled();
+        },
+      );
+
       it('starts on the first allowed over after a blocked enter', async () => {
         const { row, onDragEnter, onExpand } = hoverRow();
         fireDragEvent(row, 'dragEnter', upper);
