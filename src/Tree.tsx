@@ -2,7 +2,7 @@
 // Reference: https://www.w3.org/WAI/ARIA/apg/patterns/treeview
 
 import { clsx } from 'clsx';
-import { pickAttrs, warning } from '@rc-component/util';
+import { isEqual, pickAttrs, warning } from '@rc-component/util';
 import * as React from 'react';
 
 import type {
@@ -384,6 +384,9 @@ class Tree<TreeDataType extends DataNode | BasicDataNode = DataNode> extends Rea
     } else if (needSync('children')) {
       warning(false, '`children` of Tree is deprecated. Please use `treeData` instead.');
       treeData = convertTreeToData(props.children);
+    } else if (newState.fieldNames && !isEqual(fieldNames, prevState.fieldNames)) {
+      // Rebuild entities and flattened nodes when the same data is mapped differently.
+      treeData = prevState.treeData;
     }
 
     // Save flatten nodes info and convert `treeData` into keyEntities
