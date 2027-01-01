@@ -49,6 +49,18 @@ describe('FieldNames', () => {
     expect(onSelect).toHaveBeenCalledWith(['title', 'sub_1', 'sub_2'], expect.anything());
   });
 
+  it('updates field names without replacing treeData', () => {
+    const treeData = [{ key: 'a', title: 'Original', label: 'Translated' }];
+    const { getByText, rerender } = render(<Tree treeData={treeData} />);
+    expect(getByText('Original')).toBeInTheDocument();
+
+    rerender(<Tree treeData={treeData} fieldNames={{ title: 'label' }} />);
+    expect(getByText('Translated')).toBeInTheDocument();
+
+    rerender(<Tree treeData={treeData} />);
+    expect(getByText('Original')).toBeInTheDocument();
+  });
+
   it('dynamic change fieldNames', () => {
     const renderTree = (props?: any) => (
       <Tree
